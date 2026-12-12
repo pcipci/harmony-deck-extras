@@ -39,9 +39,10 @@ Without a token, or when the token is rejected, nothing is added; the sensor and
 ### Access token
 
 1. Open the web interface of the hub, go to *Users* and create a personal access token. The role *user* is enough.
-2. In Home Assistant: Settings > Devices & services > Harmony Deck Extras > *Configure*. Choose the hub from the
-   dropdown (the list shows the status of every hub), enter its token and save. You return to the list and can
-   set up the next hub; submit with the dropdown empty to finish.
+2. In Home Assistant: Settings > Devices & services > Harmony Deck Extras > *Configure*. One form lists every hub
+   (numbered, with its status and whether a token is set); enter the token of each hub in the field with the same
+   number and submit. Everything is saved on submit. A saved token shows as dots; to delete it, empty the field
+   and submit.
 3. *Hub address* is only needed if it differs from the address in the Harmony integration; leave it empty otherwise.
 
 Every Harmony NG hub has its own token, so token and address are stored **per hub** (`options["hubs"][<Harmony
@@ -55,7 +56,7 @@ no settings of its own yet, and are copied to the hubs at setup.
   `token_set`, `activities`, `activities_with_input` and `last_success`.
 - **Diagnostics download** of the integration: per hub the mode, the status of the NG query, the number of devices
   and activities, and for each activity the devices with their input and where it came from (`ng` or `core`).
-- **Configure** lists every hub with its status and lets you set token and address per hub.
+- **Configure** lists every hub with its status and is one form to set or delete token and address per hub (up to 8 hubs).
 
 ### Privacy
 

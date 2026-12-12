@@ -22,24 +22,24 @@
     "step": {
       "init": {
         "title": "Harmony Deck Extras",
-        "description": "Each hub has its own token. Status of your hubs:\n\n{summary}\n\nChoose a hub to set its token and address, or leave the field empty and submit to save and finish.",
+        "description": "Your Harmony hubs (the field numbers match this list):\n\n{summary}\n\nEnter the access token and, only if needed, the address for each hub. The token field shows dots when a token is saved. To delete a token, empty the field and submit. Leave the token empty if the hub runs the Logitech firmware. Everything is saved when you submit.",
         "data": {
-          "hub": "Hub"
-        },
-        "data_description": {
-          "hub": "Pick a Harmony hub to edit. Leave empty to finish."
-        }
-      },
-      "hub": {
-        "title": "Hub: {hub}",
-        "description": "Access token and address for this hub only. Leave the token empty if the hub runs the Logitech firmware.",
-        "data": {
-          "token": "Access token",
-          "host": "Hub address"
-        },
-        "data_description": {
-          "token": "Personal access token from the hub's web interface (Users). Leave empty if your hub runs the Logitech firmware.",
-          "host": "Only needed if it differs from the address in the Harmony integration. Leave empty to use that address."
+          "token_1": "Access token hub 1",
+          "host_1": "Hub address hub 1",
+          "token_2": "Access token hub 2",
+          "host_2": "Hub address hub 2",
+          "token_3": "Access token hub 3",
+          "host_3": "Hub address hub 3",
+          "token_4": "Access token hub 4",
+          "host_4": "Hub address hub 4",
+          "token_5": "Access token hub 5",
+          "host_5": "Hub address hub 5",
+          "token_6": "Access token hub 6",
+          "host_6": "Hub address hub 6",
+          "token_7": "Access token hub 7",
+          "host_7": "Hub address hub 7",
+          "token_8": "Access token hub 8",
+          "host_8": "Hub address hub 8"
         }
       }
     }

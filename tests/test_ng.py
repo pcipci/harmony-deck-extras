@@ -228,19 +228,32 @@ async def test_config_flow_creates_shared_fallback(hass: HomeAssistant, aioclien
     assert result["type"] == "create_entry" and result["data"] == {"token": SECRET, "host": ""}
 
 
-async def test_options_flow_per_hub(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker):
+async def test_options_flow_saves_on_single_submit(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker):
     _ng(aioclient_mock)
     harmony, entry = await _setup(hass, token="")
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert result["type"] == "form" and result["step_id"] == "init"
-    assert result["description_placeholders"]["summary"] == "Living room: token missing"
-    result = await hass.config_entries.options.async_configure(result["flow_id"], {"hub": harmony.entry_id})
-    assert result["step_id"] == "hub" and result["description_placeholders"] == {"hub": "Living room"}
-    result = await hass.config_entries.options.async_configure(result["flow_id"], {"token": f" {SECRET} ", "host": "192.0.2.50"})
-    assert result["type"] == "form" and result["step_id"] == "init"          # back to the dropdown
-    result = await hass.config_entries.options.async_configure(result["flow_id"], {})   # finish
+    assert result["description_placeholders"]["summary"] == "1: Living room - token missing - token not set"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"token_1": f" {SECRET} ", "host_1": "192.0.2.50"})
     assert result["type"] == "create_entry"
     assert entry.options["hubs"] == {harmony.entry_id: {"token": SECRET, "host": "192.0.2.50"}}
+
+
+async def test_options_flow_prefills_and_clearing_deletes(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker):
+    _ng(aioclient_mock)
+    harmony, entry = await _setup(hass, options={"other": 1})      # old shared token as fallback
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    suggested = {str(k): k.description["suggested_value"] for k in result["data_schema"].schema
+                 if k.description and "suggested_value" in k.description}
+    assert suggested["token_1"] == SECRET and suggested["host_1"] == ""
+    assert "token set" in result["description_placeholders"]["summary"]
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"token_1": "", "host_1": ""})
+    assert result["type"] == "create_entry"
+    assert entry.options["hubs"] == {harmony.entry_id: {"token": "", "host": ""}}
+    assert entry.options["other"] == 1
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["description_placeholders"]["summary"].endswith("token not set")
 
 
 async def test_options_flow_without_hubs(hass: HomeAssistant):
@@ -248,6 +261,7 @@ async def test_options_flow_without_hubs(hass: HomeAssistant):
     entry.add_to_hass(hass)
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert result["step_id"] == "init" and result["description_placeholders"]["summary"] == "-"
+    assert not result["data_schema"].schema
     result = await hass.config_entries.options.async_configure(result["flow_id"], {})
     assert result["type"] == "create_entry"
 
@@ -263,16 +277,23 @@ def test_status_label(mode, status, label):
     assert status_label(mode, status) == label
 
 
-async def test_options_summary_lists_every_hub(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker):
+async def test_options_two_hubs_different_tokens(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker):
     _ng(aioclient_mock)
     aioclient_mock.get("http://192.0.2.20:8089/health", exc=aiohttp.ClientConnectionError())
-    harmony, entry = await _setup(hass)
+    harmony, entry = await _setup(hass, token="")
     second = MockConfigEntry(domain="harmony", title="Bedroom", data={"host": "192.0.2.20"})
     second.add_to_hass(hass)
     await entry.runtime_data.manager.async_refresh_modes()
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert result["description_placeholders"]["summary"].splitlines() == [
-        "Living room: ok", "Bedroom: Logitech hub, no token needed"]
+        "1: Bedroom - Logitech hub, no token needed - token not set",
+        "2: Living room - token missing - token not set"]
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"token_1": "bed-test-value", "token_2": SECRET, "host_2": "192.0.2.51"})
+    assert result["type"] == "create_entry"
+    assert entry.options["hubs"] == {
+        second.entry_id: {"token": "bed-test-value", "host": ""},
+        harmony.entry_id: {"token": SECRET, "host": "192.0.2.51"}}
 
 
 async def test_per_hub_token_and_host(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker):
