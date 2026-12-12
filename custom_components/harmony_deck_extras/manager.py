@@ -219,6 +219,30 @@ class NgManager:
         state.ng_status = STATUS_OK
         state.last_success = dt_util.utcnow()
 
+    async def async_fetch_ng(self, entry_id: str, path: str) -> tuple[Any, str | None]:
+        """Live GET of an NG path with the hub's token: (JSON, None) or (None, reason). For diagnostics only."""
+        state = self.states.get(entry_id)
+        if state is None or state.mode != MODE_NG:
+            return None, "not a Harmony NG hub"
+        token = self.token_for(entry_id)
+        if not token:
+            return None, "no token set"
+        url = base_url(state.host)
+        if url is None:
+            return None, "no hub address"
+        try:
+            session = async_get_clientsession(self.hass)
+            async with session.get(
+                f"{url}{path}",
+                headers={"Authorization": f"Bearer {token}"},
+                timeout=aiohttp.ClientTimeout(total=ACTIVITIES_TIMEOUT),
+            ) as resp:
+                if resp.status != 200:
+                    return None, f"HTTP status {resp.status}"
+                return await resp.json(content_type=None), None
+        except (aiohttp.ClientError, TimeoutError, ValueError) as err:
+            return None, f"request failed: {type(err).__name__}"
+
     # --- readers (memory only) -----------------------------------------------------------------------------------
 
     def enriched_config(self, harmony_entry: Any, config: dict[str, Any]) -> dict[str, Any]:

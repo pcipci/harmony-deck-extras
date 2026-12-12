@@ -42,7 +42,9 @@ class ModeSensor(SensorEntity):
         self._manager = manager
         self._harmony_entry = harmony_entry
         self._attr_unique_id = f"{harmony_entry.entry_id}_mode"
-        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, harmony_entry.entry_id)}, name=harmony_entry.title)
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, harmony_entry.entry_id)}, name=harmony_entry.title, model="Harmony hub"
+        )
 
     async def async_added_to_hass(self) -> None:
         self.async_on_remove(async_dispatcher_connect(self.hass, SIGNAL_UPDATED, self.async_write_ha_state))

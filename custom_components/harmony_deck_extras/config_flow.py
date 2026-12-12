@@ -46,8 +46,26 @@ class HarmonyDeckExtrasConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_form(step_id="user", data_schema=_SCHEMA)
 
 
+def option_keys(entries: list[ConfigEntry]) -> dict[str, tuple[str, str]]:
+    """{harmony entry id: (token key, address key)}; the keys are the labels HA shows (no translation exists).
+
+    Built from the hub title; a title that occurs more than once gets the start of the entry id appended.
+    """
+    titles = [(e.title or e.data.get("host") or e.entry_id).strip() for e in entries]
+    keys: dict[str, tuple[str, str]] = {}
+    for e, title in zip(entries, titles):
+        label = f"{title} ({e.entry_id[:6]})" if titles.count(title) > 1 else title
+        keys[e.entry_id] = (f"{label} - access token", f"{label} - address")
+    return keys
+
+
+def _harmony_host(entry: ConfigEntry) -> str:
+    host = entry.data.get(CONF_HOST)
+    return host.strip() if isinstance(host, str) else ""
+
+
 class HarmonyDeckExtrasOptionsFlow(OptionsFlow):
-    """One form: token and address per Harmony entry (numbered), saved on submit."""
+    """One form: token and address per Harmony entry (labelled with the hub name), saved on submit."""
 
     def _manager(self) -> Any:
         return getattr(getattr(self.config_entry, "runtime_data", None), "manager", None)
@@ -58,22 +76,25 @@ class HarmonyDeckExtrasOptionsFlow(OptionsFlow):
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         entries = self._harmony_entries()
+        keys = option_keys(entries)
         if user_input is not None:
             stored = self.config_entry.options.get(CONF_HUBS)
             hubs = {k: dict(v) for k, v in stored.items() if isinstance(v, dict)} if isinstance(stored, dict) else {}
-            for i, entry in enumerate(entries, 1):
-                hubs[entry.entry_id] = {
-                    CONF_TOKEN: str(user_input.get(f"{CONF_TOKEN}_{i}") or "").strip(),
-                    CONF_HOST: str(user_input.get(f"{CONF_HOST}_{i}") or "").strip(),
-                }
+            for entry in entries:
+                token_key, host_key = keys[entry.entry_id]
+                host = str(user_input.get(host_key) or "").strip()
+                if host == _harmony_host(entry):
+                    host = ""           # same as the Harmony integration: no override
+                hubs[entry.entry_id] = {CONF_TOKEN: str(user_input.get(token_key) or "").strip(), CONF_HOST: host}
             return self.async_create_entry(data={**self.config_entry.options, CONF_HUBS: hubs})
         schema: dict[Any, Any] = {}
         values: dict[str, str] = {}
-        for i, entry in enumerate(entries, 1):
-            schema[vol.Optional(f"{CONF_TOKEN}_{i}")] = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
-            schema[vol.Optional(f"{CONF_HOST}_{i}")] = TextSelector(TextSelectorConfig(type=TextSelectorType.TEXT))
-            values[f"{CONF_TOKEN}_{i}"] = hub_setting(self.config_entry, entry.entry_id, CONF_TOKEN)
-            values[f"{CONF_HOST}_{i}"] = hub_setting(self.config_entry, entry.entry_id, CONF_HOST)
+        for entry in entries:
+            token_key, host_key = keys[entry.entry_id]
+            schema[vol.Optional(token_key)] = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
+            schema[vol.Optional(host_key)] = TextSelector(TextSelectorConfig(type=TextSelectorType.TEXT))
+            values[token_key] = hub_setting(self.config_entry, entry.entry_id, CONF_TOKEN)
+            values[host_key] = hub_setting(self.config_entry, entry.entry_id, CONF_HOST) or _harmony_host(entry)
         return self.async_show_form(
             step_id="init",
             data_schema=self.add_suggested_values_to_schema(vol.Schema(schema), values),
@@ -83,8 +104,8 @@ class HarmonyDeckExtrasOptionsFlow(OptionsFlow):
     def _summary(self, entries: list[ConfigEntry]) -> str:
         manager = self._manager()
         lines = []
-        for i, e in enumerate(entries, 1):
+        for e in entries:
             status = manager.overview(e)["status"] if manager is not None else "unknown"
             token = "token set" if hub_setting(self.config_entry, e.entry_id, CONF_TOKEN) else "token not set"
-            lines.append(f"{i}: {e.title} - {status} - {token}")
+            lines.append(f"{e.title} - {status} - {token}")
         return "\n".join(lines) or "-"

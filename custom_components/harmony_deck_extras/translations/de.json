@@ -22,25 +22,7 @@
     "step": {
       "init": {
         "title": "Harmony Deck Extras",
-        "description": "Ihre Harmony-Hubs (die Feldnummern entsprechen dieser Liste):\n\n{summary}\n\nGeben Sie für jeden Hub das Zugriffstoken und nur bei Bedarf die Adresse ein. Das Tokenfeld zeigt Punkte, wenn ein Token gespeichert ist. Zum Löschen das Feld leeren und absenden. Token leer lassen, wenn der Hub die Logitech-Firmware nutzt. Beim Absenden wird alles gespeichert.",
-        "data": {
-          "token_1": "Zugriffstoken Hub 1",
-          "host_1": "Hub-Adresse Hub 1",
-          "token_2": "Zugriffstoken Hub 2",
-          "host_2": "Hub-Adresse Hub 2",
-          "token_3": "Zugriffstoken Hub 3",
-          "host_3": "Hub-Adresse Hub 3",
-          "token_4": "Zugriffstoken Hub 4",
-          "host_4": "Hub-Adresse Hub 4",
-          "token_5": "Zugriffstoken Hub 5",
-          "host_5": "Hub-Adresse Hub 5",
-          "token_6": "Zugriffstoken Hub 6",
-          "host_6": "Hub-Adresse Hub 6",
-          "token_7": "Zugriffstoken Hub 7",
-          "host_7": "Hub-Adresse Hub 7",
-          "token_8": "Zugriffstoken Hub 8",
-          "host_8": "Hub-Adresse Hub 8"
-        }
+        "description": "Ihre Harmony-Hubs:\n\n{summary}\n\nGeben Sie für jeden Hub das Zugriffstoken und nur bei Bedarf die Adresse ein (die Felder tragen den Namen des Hubs). Die Adresse ist aus der Harmony-Integration vorausgefüllt; ändern Sie sie nur, wenn sie falsch ist. Das Tokenfeld zeigt Punkte, wenn ein Token gespeichert ist. Zum Löschen das Feld leeren und absenden. Token leer lassen, wenn der Hub die Logitech-Firmware nutzt. Beim Absenden wird alles gespeichert."
       }
     }
   },

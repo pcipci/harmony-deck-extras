@@ -40,10 +40,12 @@ Without a token, or when the token is rejected, nothing is added; the sensor and
 
 1. Open the web interface of the hub, go to *Users* and create a personal access token. The role *user* is enough.
 2. In Home Assistant: Settings > Devices & services > Harmony Deck Extras > *Configure*. One form lists every hub
-   (numbered, with its status and whether a token is set); enter the token of each hub in the field with the same
-   number and submit. Everything is saved on submit. A saved token shows as dots; to delete it, empty the field
+   (with its status and whether a token is set); the fields are named after the hub ("<hub name> - access token",
+   "<hub name> - address"; a repeated name gets the start of the entry id appended). Enter the token of each hub
+   and submit. Everything is saved on submit. A saved token shows as dots; to delete it, empty the field
    and submit.
-3. *Hub address* is only needed if it differs from the address in the Harmony integration; leave it empty otherwise.
+3. *Address* is filled in with the address of the Harmony integration; change it only if that one is wrong. If it
+   is unchanged, nothing is stored as an override.
 
 Every Harmony NG hub has its own token, so token and address are stored **per hub** (`options["hubs"][<Harmony
 entry id>]`). Status per hub: `token missing`, `ok`, `not reachable`, `token rejected` or `Logitech hub, no token
@@ -56,13 +58,20 @@ no settings of its own yet, and are copied to the hubs at setup.
   `token_set`, `activities`, `activities_with_input` and `last_success`.
 - **Diagnostics download** of the integration: per hub the mode, the status of the NG query, the number of devices
   and activities, and for each activity the devices with their input and where it came from (`ng` or `core`).
+- **Device diagnostics** (Settings > Devices & services > the hub device of Harmony Deck Extras > *Download
+  diagnostics*): one device per Harmony hub. It shows that hub only: mode, NG status, token (`***` or `not set`), the
+  raw NG data fetched live (`/api/activities`, `/api/inventory`, 10 s timeout, with the hub's token; not fetched
+  for a non-NG hub or without a token, with the reason), and a mapping per activity: NG device id and name,
+  Core device name, whether an input was found, the `startSequence` commands, and the commands that were ignored
+  (not starting with `Input`, or device unknown in the Core configuration). Everything is scrubbed first: keys such
+  as token, password, secret or authorization, Bluetooth/MAC addresses, IP addresses and host names are replaced.
 - **Configure** lists every hub with its status and is one form to set or delete token and address per hub (up to 8 hubs).
 
 ### Privacy
 
 The token is stored only in the config entry of Home Assistant. It is sent only to the hub as an `Authorization`
-header, and it is never written to the log, the diagnostics (shown per hub as `***`, or `not set`) or the sensor. The diagnostics contain
-no addresses and no command lists.
+header, and it is never written to the log, the diagnostics (shown per hub as `***`, or `not set`) or the sensor. The integration diagnostics contain
+no addresses and no command lists; the device diagnostics contain command lists, but scrubbed (see above).
 
 ## Installation
 

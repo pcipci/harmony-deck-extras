@@ -233,9 +233,9 @@ async def test_options_flow_saves_on_single_submit(hass: HomeAssistant, aioclien
     harmony, entry = await _setup(hass, token="")
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert result["type"] == "form" and result["step_id"] == "init"
-    assert result["description_placeholders"]["summary"] == "1: Living room - token missing - token not set"
+    assert result["description_placeholders"]["summary"] == "Living room - token missing - token not set"
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"token_1": f" {SECRET} ", "host_1": "192.0.2.50"})
+        result["flow_id"], {"Living room - access token": f" {SECRET} ", "Living room - address": "192.0.2.50"})
     assert result["type"] == "create_entry"
     assert entry.options["hubs"] == {harmony.entry_id: {"token": SECRET, "host": "192.0.2.50"}}
 
@@ -246,9 +246,9 @@ async def test_options_flow_prefills_and_clearing_deletes(hass: HomeAssistant, a
     result = await hass.config_entries.options.async_init(entry.entry_id)
     suggested = {str(k): k.description["suggested_value"] for k in result["data_schema"].schema
                  if k.description and "suggested_value" in k.description}
-    assert suggested["token_1"] == SECRET and suggested["host_1"] == ""
+    assert suggested["Living room - access token"] == SECRET and suggested["Living room - address"] == HOST
     assert "token set" in result["description_placeholders"]["summary"]
-    result = await hass.config_entries.options.async_configure(result["flow_id"], {"token_1": "", "host_1": ""})
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"Living room - access token": "", "Living room - address": HOST})
     assert result["type"] == "create_entry"
     assert entry.options["hubs"] == {harmony.entry_id: {"token": "", "host": ""}}
     assert entry.options["other"] == 1
@@ -286,10 +286,10 @@ async def test_options_two_hubs_different_tokens(hass: HomeAssistant, aioclient_
     await entry.runtime_data.manager.async_refresh_modes()
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert result["description_placeholders"]["summary"].splitlines() == [
-        "1: Bedroom - Logitech hub, no token needed - token not set",
-        "2: Living room - token missing - token not set"]
+        "Bedroom - Logitech hub, no token needed - token not set",
+        "Living room - token missing - token not set"]
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"token_1": "bed-test-value", "token_2": SECRET, "host_2": "192.0.2.51"})
+        result["flow_id"], {"Bedroom - access token": "bed-test-value", "Living room - access token": SECRET, "Living room - address": "192.0.2.51"})
     assert result["type"] == "create_entry"
     assert entry.options["hubs"] == {
         second.entry_id: {"token": "bed-test-value", "host": ""},
@@ -356,3 +356,86 @@ async def test_own_entry_beats_shared_fallback(hass: HomeAssistant, aioclient_mo
         entry, options={"hubs": {harmony.entry_id: {"token": "", "host": ""}}})
     assert manager.token_for(harmony.entry_id) == ""                           # an own (empty) entry wins
     assert manager.token_for("other") == SECRET                               # others still use the fallback
+
+
+async def test_options_labels_are_hub_names_and_duplicates(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker):
+    _ng(aioclient_mock)
+    aioclient_mock.get("http://192.0.2.20:8089/health", exc=aiohttp.ClientConnectionError())
+    harmony, entry = await _setup(hass, token="")
+    second = MockConfigEntry(domain="harmony", title="Living room", data={"host": "192.0.2.20"})
+    second.add_to_hass(hass)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    keys = {str(k) for k in result["data_schema"].schema}
+    assert keys == {
+        f"Living room ({e.entry_id[:6]}) - {kind}" for e in (harmony, second) for kind in ("access token", "address")}
+    k1 = f"Living room ({second.entry_id[:6]}) - access token"
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {k1: "dup-test-value"})
+    assert entry.options["hubs"][second.entry_id] == {"token": "dup-test-value", "host": ""}
+
+
+async def test_per_hub_device_created(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker):
+    from homeassistant.helpers import device_registry as dr
+    _ng(aioclient_mock)
+    harmony, entry = await _setup(hass)
+    device = dr.async_get(hass).async_get_device(identifiers={(DOMAIN, harmony.entry_id)})
+    assert device is not None and device.name == "Living room"
+    assert entry.entry_id in device.config_entries
+
+
+INVENTORY = {"devices": [{"id": "3", "name": "Living TV", "bluetoothAddress": "AA:BB:CC:DD:EE:FF"},
+                         {"id": "5", "name": "Amp 001122334455", "ip": "192.0.2.77"}]}
+NG_DIAG = {"activities": [{"id": "4", "name": "Movie", "deviceIds": ["3", "5"], "authToken": "abc", "startSequence": [
+    {"type": "Command", "command": "InputHdmi2", "deviceId": "3"},
+    {"type": "Command", "command": "PowerOn", "deviceId": "5"},
+    {"type": "Command", "command": "InputCd", "deviceId": "99"},
+]}]}
+
+
+async def _device_diag(hass, entry, harmony):
+    from custom_components.harmony_deck_extras.diagnostics import async_get_device_diagnostics
+    from homeassistant.helpers import device_registry as dr
+    device = dr.async_get(hass).async_get_device(identifiers={(DOMAIN, harmony.entry_id)})
+    return await async_get_device_diagnostics(hass, entry, device)
+
+
+async def test_device_diagnostics_mapping_and_scrub(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker):
+    aioclient_mock.get(HEALTH, json={"service": "hub_daemon"})
+    aioclient_mock.get(ACTIVITIES, json=NG_DIAG)
+    aioclient_mock.get(f"http://{HOST}:8089/api/inventory", json=INVENTORY)
+    harmony, entry = await _setup(hass)
+    diag = await _device_diag(hass, entry, harmony)
+    assert diag["mode"] == "ng" and diag["token"] == "***" and diag["name"] == "Living room"
+    assert diag["live"]["activities"]["activities"][0]["authToken"] == "***"
+    text = json.dumps(diag)
+    for leak in (SECRET, "AA:BB:CC:DD:EE:FF", "001122334455", "192.0.2.77", HOST):
+        assert leak not in text
+    inv_call = [c for c in aioclient_mock.mock_calls if c[1].path == "/api/inventory"][0]
+    assert inv_call[3]["Authorization"] == f"Bearer {SECRET}"
+    movie = diag["mapping"]["activities"][0]
+    assert movie["activity"] == "Movie" and movie["ng_activity_found"] is True
+    tv, amp = movie["devices"]
+    assert tv == {"ng_device_id": "3", "ng_device_name": "Living TV", "core_device_name": "TV", "input_found": True,
+                  "startSequence_commands": [{"deviceId": "3", "command": "InputHdmi2"}]}
+    assert amp["core_device_name"] == "Receiver" and amp["input_found"] is False
+    assert amp["ng_device_name"] == "Amp [redacted]"
+    assert {(i["command"], i["deviceId"]) for i in diag["mapping"]["ignored_commands"]} == {
+        ("PowerOn", "5"), ("InputCd", "99")}
+    assert diag["mapping"]["activities"][1]["ng_activity_found"] is False
+
+
+async def test_device_diagnostics_without_token(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker):
+    aioclient_mock.get(HEALTH, json={"service": "hub_daemon"})
+    harmony, entry = await _setup(hass, token="")
+    diag = await _device_diag(hass, entry, harmony)
+    assert diag["token"] == "not set" and diag["ng_status"] == "token_missing"
+    assert diag["live"] == {"activities": "not fetched: no token set", "inventory": "not fetched: no token set"}
+    assert diag["mapping"] == "not available: no token set"
+    assert not [c for c in aioclient_mock.mock_calls if c[1].path.startswith("/api")]
+
+
+def test_scrub():
+    from custom_components.harmony_deck_extras.diagnostics import scrub
+    out = scrub({"Password": "x", "a": ["aa-bb-cc-dd-ee-ff and 192.0.2.1", "hub.example.org", "ok Input2", "fe80::1"],
+                 "00:11:22:33:44:55": 1})
+    assert out == {"Password": "***", "a": ["[redacted] and [redacted]", "[redacted]", "ok Input2", "[redacted]"],
+                   "[redacted]": 1}
