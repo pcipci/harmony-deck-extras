@@ -9,6 +9,7 @@ HARMONY_DOMAIN = "harmony"
 
 CONF_TOKEN = "token"
 CONF_HOST = "host"
+CONF_HUBS = "hubs"          # options["hubs"][<harmony entry id>] = {token, host}
 
 NG_PORT = 8089
 HEALTH_TIMEOUT = 3          # seconds

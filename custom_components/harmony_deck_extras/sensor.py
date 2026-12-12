@@ -61,7 +61,7 @@ class ModeSensor(SensorEntity):
         o = self._manager.overview(self._harmony_entry)
         return {
             "ng_status": o["ng_status"],
-            "token_set": bool(self._manager.token),
+            "token_set": o["token_set"],
             "activities": o["activities"],
             "activities_with_input": o["activities_with_input"],
             "last_success": o["last_success"],

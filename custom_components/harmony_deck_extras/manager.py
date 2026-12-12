@@ -22,6 +22,7 @@ from homeassistant.util import dt as dt_util
 from .const import (
     ACTIVITIES_TIMEOUT,
     CONF_HOST,
+    CONF_HUBS,
     CONF_TOKEN,
     HARMONY_DOMAIN,
     HEALTH_TIMEOUT,
@@ -60,6 +61,36 @@ def setting(entry: ConfigEntry, key: str) -> str:
     return value.strip() if isinstance(value, str) else ""
 
 
+def shared_setting(entry: ConfigEntry, key: str) -> str:
+    """The old shared setting (0.2.0): options win over the data of the first setup."""
+    return setting(entry, key)
+
+
+def hub_setting(entry: ConfigEntry, hub_id: str, key: str) -> str:
+    """Token or host of one hub: its own entry in ``options["hubs"]``, else the old shared value as fallback."""
+    hubs = entry.options.get(CONF_HUBS)
+    own = hubs.get(hub_id) if isinstance(hubs, dict) else None
+    if isinstance(own, dict):
+        value = own.get(key)
+        return value.strip() if isinstance(value, str) else ""
+    return shared_setting(entry, key)
+
+
+def status_label(mode: str, ng_status: str) -> str:
+    """Short status of a hub for the options summary."""
+    if mode == MODE_LOGITECH:
+        return "Logitech hub, no token needed"
+    if mode != MODE_NG:
+        return "not reachable"
+    if ng_status == STATUS_TOKEN_MISSING:
+        return "token missing"
+    if ng_status == STATUS_OK:
+        return "ok"
+    if ng_status == STATUS_UNAUTHORIZED:
+        return "token rejected"
+    return "not reachable"
+
+
 class NgManager:
     """Cache and refresh logic for all Harmony config entries."""
 
@@ -70,19 +101,31 @@ class NgManager:
 
     # --- settings -----------------------------------------------------------------------------------------------
 
-    @property
-    def token(self) -> str:
-        return setting(self.entry, CONF_TOKEN)
+    def token_for(self, hub_id: str) -> str:
+        return hub_setting(self.entry, hub_id, CONF_TOKEN)
 
-    @property
-    def host_override(self) -> str:
-        return setting(self.entry, CONF_HOST)
+    def host_override_for(self, hub_id: str) -> str:
+        return hub_setting(self.entry, hub_id, CONF_HOST)
+
+    def migrate_settings(self) -> None:
+        """Copy the old shared token/host into ``options["hubs"]`` for every hub that has no entry yet."""
+        shared = {k: shared_setting(self.entry, k) for k in (CONF_TOKEN, CONF_HOST)}
+        if not any(shared.values()):
+            return
+        hubs = self.entry.options.get(CONF_HUBS)
+        hubs = dict(hubs) if isinstance(hubs, dict) else {}
+        missing = [e.entry_id for e in self.harmony_entries() if e.entry_id not in hubs]
+        if not missing:
+            return
+        for hub_id in missing:
+            hubs[hub_id] = dict(shared)
+        self.hass.config_entries.async_update_entry(self.entry, options={**self.entry.options, CONF_HUBS: hubs})
 
     def harmony_entries(self) -> list[ConfigEntry]:
         return list(self.hass.config_entries.async_entries(HARMONY_DOMAIN))
 
     def host_for(self, harmony_entry: ConfigEntry) -> str | None:
-        host = self.host_override or harmony_entry.data.get("host")
+        host = self.host_override_for(harmony_entry.entry_id) or harmony_entry.data.get("host")
         return host.strip() if isinstance(host, str) and host.strip() else None
 
     def sync_entries(self) -> None:
@@ -134,13 +177,13 @@ class NgManager:
             state.ng_status = STATUS_INACTIVE
             state.activities = None
         elif state.ng_status == STATUS_INACTIVE:
-            state.ng_status = STATUS_TOKEN_MISSING if not self.token else STATUS_UNREACHABLE
+            state.ng_status = STATUS_TOKEN_MISSING if not self.token_for(entry_id) else STATUS_UNREACHABLE
 
     async def _fetch_activities(self, entry_id: str) -> None:
         state = self.states.get(entry_id)
         if state is None or state.mode != MODE_NG:
             return
-        token = self.token
+        token = self.token_for(entry_id)
         if not token:
             state.ng_status = STATUS_TOKEN_MISSING
             state.activities = None
@@ -198,7 +241,9 @@ class NgManager:
         return {
             "name": harmony_entry.title,
             "host_known": state.host is not None,
-            "host_override": bool(self.host_override),
+            "host_override": bool(self.host_override_for(harmony_entry.entry_id)),
+            "token_set": bool(self.token_for(harmony_entry.entry_id)),
+            "status": status_label(state.mode, state.ng_status),
             "mode": state.mode,
             "ng_status": state.ng_status,
             "last_success": state.last_success.isoformat() if state.last_success else None,

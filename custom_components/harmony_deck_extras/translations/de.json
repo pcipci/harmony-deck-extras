@@ -22,7 +22,17 @@
     "step": {
       "init": {
         "title": "Harmony Deck Extras",
-        "description": "Was von Ihren Hubs gelesen wurde (Name: Modus, Aktivitäten, mit Eingang, Status):\n\n{summary}",
+        "description": "Jeder Hub hat sein eigenes Token. Status Ihrer Hubs:\n\n{summary}\n\nWählen Sie einen Hub, um Token und Adresse zu setzen, oder lassen Sie das Feld leer und senden Sie ab, um zu speichern und zu beenden.",
+        "data": {
+          "hub": "Hub"
+        },
+        "data_description": {
+          "hub": "Einen Harmony-Hub zum Bearbeiten wählen. Leer lassen, um zu beenden."
+        }
+      },
+      "hub": {
+        "title": "Hub: {hub}",
+        "description": "Zugriffstoken und Adresse nur für diesen Hub. Token leer lassen, wenn der Hub die Logitech-Firmware nutzt.",
         "data": {
           "token": "Zugriffstoken",
           "host": "Hub-Adresse"

@@ -22,7 +22,17 @@
     "step": {
       "init": {
         "title": "Harmony Deck Extras",
-        "description": "What was read from your hubs (name: mode, activities, with input, status):\n\n{summary}",
+        "description": "Each hub has its own token. Status of your hubs:\n\n{summary}\n\nChoose a hub to set its token and address, or leave the field empty and submit to save and finish.",
+        "data": {
+          "hub": "Hub"
+        },
+        "data_description": {
+          "hub": "Pick a Harmony hub to edit. Leave empty to finish."
+        }
+      },
+      "hub": {
+        "title": "Hub: {hub}",
+        "description": "Access token and address for this hub only. Leave the token empty if the hub runs the Logitech firmware.",
         "data": {
           "token": "Access token",
           "host": "Hub address"

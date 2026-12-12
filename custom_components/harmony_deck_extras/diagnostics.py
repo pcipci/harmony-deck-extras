@@ -15,6 +15,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
         o = manager.overview(harmony_entry)
         hubs.append({
             "name": o["name"],
+            "token": "***" if o["token_set"] else "not set",
             "host_known": "yes" if o["host_known"] else "no",
             "host_override": "yes" if o["host_override"] else "no",
             "mode": o["mode"],
@@ -24,4 +25,4 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
             "core_activities": o["activities"],
             "activities": [a for a in o["activity_details"]],
         })
-    return {"token": "***" if manager.token else "not set", "hubs": hubs}
+    return {"hubs": hubs}

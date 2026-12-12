@@ -39,9 +39,15 @@ Without a token, or when the token is rejected, nothing is added; the sensor and
 ### Access token
 
 1. Open the web interface of the hub, go to *Users* and create a personal access token. The role *user* is enough.
-2. In Home Assistant: Settings > Devices & services > Harmony Deck Extras. Enter the token when you add the
-   integration, or later via *Configure*.
+2. In Home Assistant: Settings > Devices & services > Harmony Deck Extras > *Configure*. Choose the hub from the
+   dropdown (the list shows the status of every hub), enter its token and save. You return to the list and can
+   set up the next hub; submit with the dropdown empty to finish.
 3. *Hub address* is only needed if it differs from the address in the Harmony integration; leave it empty otherwise.
+
+Every Harmony NG hub has its own token, so token and address are stored **per hub** (`options["hubs"][<Harmony
+entry id>]`). Status per hub: `token missing`, `ok`, `not reachable`, `token rejected` or `Logitech hub, no token
+needed`. A token and address entered in version 0.2.0 or when adding the integration are used for every hub that has
+no settings of its own yet, and are copied to the hubs at setup.
 
 ### What you can see
 
@@ -49,12 +55,12 @@ Without a token, or when the token is rejected, nothing is added; the sensor and
   `token_set`, `activities`, `activities_with_input` and `last_success`.
 - **Diagnostics download** of the integration: per hub the mode, the status of the NG query, the number of devices
   and activities, and for each activity the devices with their input and where it came from (`ng` or `core`).
-- **Configure** shows a summary line per hub: mode, number of activities, activities with input, status.
+- **Configure** lists every hub with its status and lets you set token and address per hub.
 
 ### Privacy
 
 The token is stored only in the config entry of Home Assistant. It is sent only to the hub as an `Authorization`
-header, and it is never written to the log, the diagnostics (shown as `***`) or the sensor. The diagnostics contain
+header, and it is never written to the log, the diagnostics (shown per hub as `***`, or `not set`) or the sensor. The diagnostics contain
 no addresses and no command lists.
 
 ## Installation

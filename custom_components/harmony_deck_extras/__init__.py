@@ -30,6 +30,7 @@ class ExtrasData:
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Start the background checks and register the core source with Harmony Deck."""
     manager = NgManager(hass, entry)
+    manager.migrate_settings()      # before the update listener exists: no reload
     manager.sync_entries()
     data = ExtrasData(manager, CoreSource(manager))
     entry.runtime_data = data
