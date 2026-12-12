@@ -27,5 +27,6 @@ STATUS_TOKEN_MISSING = "token_missing"
 STATUS_UNAUTHORIZED = "unauthorized"
 STATUS_UNREACHABLE = "unreachable"
 STATUS_OK = "ok"
+STATUS_MISMATCH = "mismatch"            # NG data does not fit the Core data of this hub (wrong address?)
 
 SIGNAL_UPDATED = f"{DOMAIN}_updated"

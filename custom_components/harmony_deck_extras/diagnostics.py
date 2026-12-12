@@ -129,6 +129,8 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
             "host_override": "yes" if o["host_override"] else "no",
             "mode": o["mode"],
             "ng_status": o["ng_status"],
+            "status": o["status"],
+            "same_address_as": o["same_address_as"],
             "last_success": o["last_success"],
             "core_devices": o["devices"],
             "core_activities": o["activities"],
@@ -149,6 +151,7 @@ async def async_get_device_diagnostics(hass: HomeAssistant, entry: ConfigEntry, 
         "name": o["name"],
         "mode": o["mode"],
         "ng_status": o["ng_status"],
+        "status": o["status"],
         "token": "***" if o["token_set"] else "not set",
     }
     activities, reason = await manager.async_fetch_ng(harmony_entry.entry_id, "/api/activities")

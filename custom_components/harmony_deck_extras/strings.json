@@ -37,7 +37,15 @@
         },
         "state_attributes": {
           "ng_status": {
-            "name": "NG status"
+            "name": "NG status",
+            "state": {
+              "inactive": "Inactive",
+              "token_missing": "Token missing",
+              "unauthorized": "Token rejected",
+              "unreachable": "Not reachable",
+              "ok": "OK",
+              "mismatch": "Data does not match (wrong address?)"
+            }
           },
           "token_set": {
             "name": "Token set"

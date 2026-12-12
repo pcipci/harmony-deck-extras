@@ -33,6 +33,16 @@ every 10 minutes, in the background):
   configuration. Devices that the Core mode omits from an activity are added. Inputs that the Core configuration
   already has are kept, and the data of the Harmony integration itself is never changed. Activities are matched by
   name.
+- **Key roles on NG hubs** (0.2.4, needs Harmony Deck 0.35 or newer): the compatibility mode does not report which
+  device gets the volume, navigation, channel and playback keys. For every activity found in the NG data, the copy
+  gets roles worked out from the devices of that NG activity and their commands (Harmony Deck's `suggest_roles`:
+  volume to the amplifier/soundbar, navigation and playback to the player, channels to a SAT/cable box, else the
+  TV). Your own key routing in the card still wins. Logitech hubs keep their real routing; with an older Harmony
+  Deck the roles are left as they are.
+- **Check against swapped addresses** (0.2.4): NG data is only applied when at least 60 % of the NG activity names
+  are activities of the Harmony entry and at least 60 % of their device ids are known devices. Otherwise the status
+  is `data does not match (wrong address?)` and nothing is added. Hubs whose address is the same as another hub's
+  are marked in *Configure* ("same address as ...").
 
 Without a token, or when the token is rejected, nothing is added; the sensor and the diagnostics show why.
 
@@ -48,9 +58,10 @@ Without a token, or when the token is rejected, nothing is added; the sensor and
    is unchanged, nothing is stored as an override.
 
 Every Harmony NG hub has its own token, so token and address are stored **per hub** (`options["hubs"][<Harmony
-entry id>]`). Status per hub: `token missing`, `ok`, `not reachable`, `token rejected` or `Logitech hub, no token
-needed`. A token and address entered in version 0.2.0 or when adding the integration are used for every hub that has
-no settings of its own yet, and are copied to the hubs at setup.
+entry id>]`). Status per hub: `token missing`, `ok`, `not reachable`, `token rejected`, `data does not match (wrong
+address?)` or `Logitech hub, no token needed`. A token entered in version 0.2.0 or when adding the integration is
+used for every hub that has no settings of its own yet, and is copied to the hubs at setup. An address entered there
+is not copied (since 0.2.4): each hub uses the address of its Harmony entry unless you enter its own.
 
 ### What you can see
 
@@ -75,7 +86,7 @@ no addresses and no command lists; the device diagnostics contain command lists,
 
 ## Installation
 
-1. Install Harmony Deck 0.32.0 or newer first.
+1. Install Harmony Deck 0.32.0 or newer first (0.35.0 or newer for the key roles on NG hubs).
 2. HACS > Integrations > menu > *Custom repositories*: add `https://github.com/pcipci/harmony-deck-extras`,
    category *Integration*, then install **Harmony Deck Extras**.
 3. Restart Home Assistant.

@@ -6,12 +6,28 @@ Nothing here does network access or touches Home Assistant, so every function ca
 from __future__ import annotations
 
 import copy
+import json
+from collections.abc import Callable
 from typing import Any
 
 from .const import NG_PORT
 
 INPUT_PREFIX = "Input"
 POWER_OFF_ACTIVITY = "-1"
+POWER_OFF_NAME = "poweroff"
+MATCH_SHARE = 0.6           # share of NG activity names (and of their device ids) that must be known to the Core data
+
+# Role of Harmony Deck -> name of the activity control group that carries it. The layout is the one Harmony Deck reads
+# (``harmony_deck.hub.activity_roles``): group "name", "function" entries whose "action" is a JSON text with "deviceId".
+ROLE_GROUPS = {"volume": "Volume", "nav": "NavigationBasic", "channel": "Channel", "transport": "TransportBasic"}
+# Every group name Harmony Deck maps to a role (``harmony_deck.hub.GROUP_ROLES``); these are replaced.
+ROLE_GROUP_NAMES = frozenset({"Volume", "NavigationBasic", "NavigationDvd", "NavigationDVD", "Channel", "TransportBasic", "TransportExtended"})
+ROLE_FUNCTIONS = {
+    "volume": ("VolumeUp", "VolumeDown", "Mute"),
+    "nav": ("DirectionUp", "DirectionDown", "DirectionLeft", "DirectionRight", "OK", "Select"),
+    "channel": ("ChannelUp", "ChannelDown"),
+    "transport": ("Play", "Pause", "Stop"),
+}
 
 
 def base_url(host: str | None) -> str | None:
@@ -57,15 +73,112 @@ def _inputs_of(activity: dict[str, Any]) -> dict[str, str]:
     return result
 
 
+def _ng_by_name(ng_activities: list[Any]) -> dict[str, dict[str, Any]]:
+    by_name: dict[str, dict[str, Any]] = {}
+    for act in ng_activities:
+        if isinstance(act, dict) and isinstance(act.get("name"), str):
+            by_name.setdefault(act["name"].strip().casefold(), act)
+    return by_name
+
+
+def data_matches(config: Any, ng_activities: list[Any] | None) -> bool:
+    """False when the NG data seems to belong to another hub (for example two hubs with swapped addresses).
+
+    At least ``MATCH_SHARE`` of the NG activity names must be Core activity labels, and of the device ids of the
+    matched activities at least ``MATCH_SHARE`` must be Core devices. Without NG activities there is nothing to
+    compare (True); without a usable Core configuration nothing can be applied anyway (True).
+    """
+    if not ng_activities:
+        return True
+    try:
+        devices = config.get("device") if isinstance(config, dict) else None
+        if not isinstance(devices, list):
+            return True
+        known = {str(d["id"]) for d in devices if isinstance(d, dict) and "id" in d}
+        labels = {a["label"].strip().casefold() for a in _core_activities(config) if isinstance(a.get("label"), str)}
+        names = [n for n in _ng_by_name(ng_activities) if n != POWER_OFF_NAME]
+        if not names:
+            return True
+        matched = [n for n in names if n in labels]
+        if len(matched) < MATCH_SHARE * len(names):
+            return False
+        by_name = _ng_by_name(ng_activities)
+        ids = [str(i) for n in matched for i in (by_name[n].get("deviceIds") if isinstance(by_name[n].get("deviceIds"), list) else [])]
+        return not ids or sum(1 for i in ids if i in known) >= MATCH_SHARE * len(ids)
+    except Exception:  # noqa: BLE001 - unknown structure: enrich_config leaves it alone anyway
+        return True
+
+
+def _suggest_roles() -> Callable[..., dict[str, str]] | None:
+    """``harmony_deck.hub.suggest_roles`` (Harmony Deck 0.35 or newer), else None: the roles are then left alone."""
+    try:
+        from custom_components.harmony_deck.hub import suggest_roles
+    except ImportError:
+        return None
+    return suggest_roles
+
+
+def _device_functions(device: dict[str, Any]) -> list[dict[str, Any]]:
+    functions = []
+    for group in device.get("controlGroup") or []:
+        if isinstance(group, dict):
+            functions.extend(f for f in group.get("function") or [] if isinstance(f, dict) and isinstance(f.get("name"), str))
+    return functions
+
+
+def _role_groups(core: dict[str, Any], devices: list[dict[str, Any]], suggest: Callable[..., dict[str, str]]) -> None:
+    """Replace the role groups of one activity with the suggestion for its devices (in place, on the copy)."""
+    by_label: dict[str, dict[str, Any]] = {}
+    for device in devices:
+        label = device.get("label")
+        if isinstance(label, str) and label and label not in by_label:
+            by_label[label] = device
+    commands = {label: [f["name"] for f in _device_functions(d)] for label, d in by_label.items()}
+    meta = {label: {k: str(d[k]) for k in ("manufacturer", "model", "type") if d.get(k)} for label, d in by_label.items()}
+    try:
+        roles = suggest(commands, meta)
+    except Exception:  # noqa: BLE001 - a changed Harmony Deck: keep the roles of the Core data
+        return
+    groups = core.get("controlGroup")
+    if groups is None:
+        groups = []
+    if not isinstance(groups, list):
+        raise ValueError("controlGroup")
+    kept = [g for g in groups if not (isinstance(g, dict) and g.get("name") in ROLE_GROUP_NAMES)]
+    for role, group_name in ROLE_GROUPS.items():
+        device = by_label.get(roles.get(role, ""))
+        if device is None:
+            continue
+        dev = str(device["id"])
+        wanted = {name.casefold() for name in ROLE_FUNCTIONS[role]}
+        functions = [copy.deepcopy(f) for f in _device_functions(device) if f["name"].casefold() in wanted]
+        for function in functions:
+            function["action"] = json.dumps({**_action(function), "deviceId": dev})
+        kept.append({"name": group_name, "function": functions})
+    core["controlGroup"] = kept
+
+
+def _action(function: dict[str, Any]) -> dict[str, Any]:
+    action = function.get("action")
+    if isinstance(action, str):
+        try:
+            action = json.loads(action)
+        except ValueError:
+            action = None
+    return dict(action) if isinstance(action, dict) else {"command": function.get("name"), "type": "IRCommand"}
+
+
 def enrich_config(
     config: dict[str, Any], ng_activities: list[Any] | None
 ) -> tuple[dict[str, Any], set[tuple[str, str]]]:
     """(configuration with the NG inputs filled in, {(activity id, device id)} whose input came from NG).
 
-    Returns a deep copy; the given configuration is never changed. Any unexpected structure gives the original
-    object and an empty set.
+    For every activity found in the NG data, the key roles (control groups) are also rewritten from the devices of
+    that NG activity with ``harmony_deck.hub.suggest_roles`` when Harmony Deck provides it. Returns a deep copy; the
+    given configuration is never changed. Any unexpected structure, or NG data that does not match the Core data
+    (``data_matches``), gives the original object and an empty set.
     """
-    if not ng_activities:
+    if not ng_activities or not data_matches(config, ng_activities):
         return config, set()
     try:
         return _enrich(config, ng_activities)
@@ -74,15 +187,14 @@ def enrich_config(
 
 
 def _enrich(config: dict[str, Any], ng_activities: list[Any]) -> tuple[dict[str, Any], set[tuple[str, str]]]:
-    by_name: dict[str, dict[str, Any]] = {}
-    for act in ng_activities:
-        if isinstance(act, dict) and isinstance(act.get("name"), str):
-            by_name.setdefault(act["name"].strip().casefold(), act)
+    by_name = _ng_by_name(ng_activities)
+    suggest = _suggest_roles()
     result = copy.deepcopy(config)
     devices = result.get("device")
     if not isinstance(devices, list):
         raise ValueError("no device list")
-    known = {str(d["id"]) for d in devices if isinstance(d, dict) and "id" in d}
+    core_devices = {str(d["id"]): d for d in devices if isinstance(d, dict) and "id" in d}
+    known = set(core_devices)
     from_ng: set[tuple[str, str]] = set()
     for core in _core_activities(result):
         label = core.get("label")
@@ -113,6 +225,9 @@ def _enrich(config: dict[str, Any], ng_activities: list[Any]) -> tuple[dict[str,
                     from_ng.add((act_id, dev))
             else:
                 raise ValueError("fixit entry")
+        members = list(dict.fromkeys(str(i) for i in ids if str(i) in known))
+        if suggest is not None and members:
+            _role_groups(core, [core_devices[i] for i in members], suggest)
     return result, from_ng
 
 

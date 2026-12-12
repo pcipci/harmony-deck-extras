@@ -31,13 +31,14 @@ from .const import (
     MODE_UNKNOWN,
     SIGNAL_UPDATED,
     STATUS_INACTIVE,
+    STATUS_MISMATCH,
     STATUS_OK,
     STATUS_TOKEN_MISSING,
     STATUS_UNAUTHORIZED,
     STATUS_UNREACHABLE,
 )
 from .core_source import CoreSource
-from .ng import activity_overview, base_url, enrich_config, is_ng_health
+from .ng import activity_overview, base_url, data_matches, enrich_config, is_ng_health
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -88,6 +89,8 @@ def status_label(mode: str, ng_status: str) -> str:
         return "ok"
     if ng_status == STATUS_UNAUTHORIZED:
         return "token rejected"
+    if ng_status == STATUS_MISMATCH:
+        return "data does not match (wrong address?)"
     return "not reachable"
 
 
@@ -108,7 +111,11 @@ class NgManager:
         return hub_setting(self.entry, hub_id, CONF_HOST)
 
     def migrate_settings(self) -> None:
-        """Copy the old shared token/host into ``options["hubs"]`` for every hub that has no entry yet."""
+        """Copy the old shared token into ``options["hubs"]`` for every hub that has no entry yet.
+
+        The shared host is never copied: one address for several hubs would make them all ask the same hub. Each
+        hub then uses the address of its Harmony entry unless an own address is entered.
+        """
         shared = {k: shared_setting(self.entry, k) for k in (CONF_TOKEN, CONF_HOST)}
         if not any(shared.values()):
             return
@@ -118,7 +125,7 @@ class NgManager:
         if not missing:
             return
         for hub_id in missing:
-            hubs[hub_id] = dict(shared)
+            hubs[hub_id] = {CONF_TOKEN: shared[CONF_TOKEN], CONF_HOST: ""}
         self.hass.config_entries.async_update_entry(self.entry, options={**self.entry.options, CONF_HUBS: hubs})
 
     def harmony_entries(self) -> list[ConfigEntry]:
@@ -216,8 +223,23 @@ class NgManager:
             state.ng_status = STATUS_UNREACHABLE
             return
         state.activities = activities
-        state.ng_status = STATUS_OK
+        state.ng_status = STATUS_OK if self._matches(entry_id, activities) else STATUS_MISMATCH
         state.last_success = dt_util.utcnow()
+
+    def _matches(self, entry_id: str, activities: list[Any] | None) -> bool:
+        """True unless the NG data clearly belongs to another hub than the Core data of this entry."""
+        harmony_entry = next((e for e in self.harmony_entries() if e.entry_id == entry_id), None)
+        return harmony_entry is None or data_matches(CoreSource.raw_config(harmony_entry), activities)
+
+    def same_address(self, harmony_entry: ConfigEntry) -> list[str]:
+        """Titles of the other Harmony entries whose address (after overrides) is the same as this one's."""
+        host = self.host_for(harmony_entry)
+        if host is None:
+            return []
+        return [
+            e.title for e in self.harmony_entries()
+            if e.entry_id != harmony_entry.entry_id and (self.host_for(e) or "").casefold() == host.casefold()
+        ]
 
     async def async_fetch_ng(self, entry_id: str, path: str) -> tuple[Any, str | None]:
         """Live GET of an NG path with the hub's token: (JSON, None) or (None, reason). For diagnostics only."""
@@ -248,7 +270,7 @@ class NgManager:
     def enriched_config(self, harmony_entry: Any, config: dict[str, Any]) -> dict[str, Any]:
         """The Core configuration, or a copy with the NG inputs; never network access."""
         state = self.states.get(getattr(harmony_entry, "entry_id", None))
-        if state is None or state.mode != MODE_NG or not state.activities:
+        if state is None or state.mode != MODE_NG or not state.activities or state.ng_status == STATUS_MISMATCH:
             return config
         return enrich_config(config, state.activities)[0]
 
@@ -258,7 +280,7 @@ class NgManager:
         raw = CoreSource.raw_config(harmony_entry)
         from_ng: set[tuple[str, str]] = set()
         config = raw
-        if raw is not None and state.mode == MODE_NG and state.activities:
+        if raw is not None and state.mode == MODE_NG and state.activities and state.ng_status != STATUS_MISMATCH:
             config, from_ng = enrich_config(raw, state.activities)
         acts = activity_overview(config, from_ng) if config is not None else []
         devices = config.get("device") if isinstance(config, dict) else None
@@ -268,6 +290,7 @@ class NgManager:
             "host_override": bool(self.host_override_for(harmony_entry.entry_id)),
             "token_set": bool(self.token_for(harmony_entry.entry_id)),
             "status": status_label(state.mode, state.ng_status),
+            "same_address_as": self.same_address(harmony_entry),
             "mode": state.mode,
             "ng_status": state.ng_status,
             "last_success": state.last_success.isoformat() if state.last_success else None,

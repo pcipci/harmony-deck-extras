@@ -100,7 +100,20 @@ async def test_detects_logitech(hass: HomeAssistant, aioclient_mock: AiohttpClie
 async def test_host_override(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker):
     aioclient_mock.get("http://192.0.2.99:8089/health", json={"service": "hub_daemon"})
     aioclient_mock.get("http://192.0.2.99:8089/api/activities", json=NG)
-    harmony, entry = await _setup(hass, host="192.0.2.99")
+    harmony = _harmony(hass)
+    entry = MockConfigEntry(domain=DOMAIN, title="Harmony Deck Extras", data={},
+                            options={"hubs": {harmony.entry_id: {"token": SECRET, "host": "192.0.2.99"}}})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert entry.runtime_data.manager.states[harmony.entry_id].mode == "ng"
+
+
+async def test_shared_host_is_not_copied(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker):
+    _ng(aioclient_mock)
+    harmony, entry = await _setup(hass, token=SECRET, host="192.0.2.99")
+    assert entry.options["hubs"] == {harmony.entry_id: {"token": SECRET, "host": ""}}   # only the token
+    assert entry.runtime_data.manager.states[harmony.entry_id].host == HOST            # the Harmony entry's address
     assert entry.runtime_data.manager.states[harmony.entry_id].mode == "ng"
 
 
@@ -270,6 +283,7 @@ async def test_options_flow_without_hubs(hass: HomeAssistant):
     ("ng", "token_missing", "token missing"),
     ("ng", "ok", "ok"),
     ("ng", "unreachable", "not reachable"),
+    ("ng", "mismatch", "data does not match (wrong address?)"),
     ("unknown", "inactive", "not reachable"),
     ("logitech", "inactive", "Logitech hub, no token needed"),
 ])

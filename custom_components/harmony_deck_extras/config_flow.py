@@ -105,7 +105,12 @@ class HarmonyDeckExtrasOptionsFlow(OptionsFlow):
         manager = self._manager()
         lines = []
         for e in entries:
-            status = manager.overview(e)["status"] if manager is not None else "unknown"
+            overview = manager.overview(e) if manager is not None else {}
+            status = overview.get("status", "unknown")
             token = "token set" if hub_setting(self.config_entry, e.entry_id, CONF_TOKEN) else "token not set"
-            lines.append(f"{e.title} - {status} - {token}")
+            line = f"{e.title} - {status} - {token}"
+            same = overview.get("same_address_as")
+            if same:
+                line += f" - same address as {', '.join(same)}"
+            lines.append(line)
         return "\n".join(lines) or "-"

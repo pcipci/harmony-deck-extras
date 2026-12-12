@@ -37,7 +37,15 @@
         },
         "state_attributes": {
           "ng_status": {
-            "name": "NG-Status"
+            "name": "NG-Status",
+            "state": {
+              "inactive": "Inaktiv",
+              "token_missing": "Token fehlt",
+              "unauthorized": "Token abgelehnt",
+              "unreachable": "Nicht erreichbar",
+              "ok": "OK",
+              "mismatch": "Daten passen nicht (falsche Adresse?)"
+            }
           },
           "token_set": {
             "name": "Token gesetzt"
