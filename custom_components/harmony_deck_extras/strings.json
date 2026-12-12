@@ -1,0 +1,13 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Harmony Deck Extras",
+        "description": "Offers the hub configuration of the Harmony integration to Harmony Deck (exact key routing and what each activity switches on). It reads data that Home Assistant does not publish; it may stop working after an update of Home Assistant, Harmony Deck then uses its public data."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Harmony Deck Extras is already set up."
+    }
+  }
+}

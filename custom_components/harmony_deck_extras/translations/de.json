@@ -1,0 +1,13 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Harmony Deck Extras",
+        "description": "Stellt Harmony Deck die Hub-Konfiguration der Harmony-Integration zur Verfügung (genaue Tastenzuordnung und was jede Aktivität einschaltet). Es liest Daten, die Home Assistant nicht veröffentlicht; nach einem Update von Home Assistant kann das aufhören zu funktionieren, Harmony Deck nutzt dann seine öffentlichen Daten."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Harmony Deck Extras ist bereits eingerichtet."
+    }
+  }
+}

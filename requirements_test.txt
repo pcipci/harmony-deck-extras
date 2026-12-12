@@ -1,0 +1,2 @@
+# Tests run inside a real Home Assistant core (see tests/test_init.py).
+pytest-homeassistant-custom-component==0.13.316
