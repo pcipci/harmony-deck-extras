@@ -3,11 +3,64 @@
     "step": {
       "user": {
         "title": "Harmony Deck Extras",
-        "description": "Offers the hub configuration of the Harmony integration to Harmony Deck (exact key routing and what each activity switches on). It reads data that Home Assistant does not publish; it may stop working after an update of Home Assistant, Harmony Deck then uses its public data."
+        "description": "Offers the hub configuration of the Harmony integration to Harmony Deck (exact key routing and what each activity switches on). It reads data that Home Assistant does not publish; it may stop working after an update of Home Assistant, Harmony Deck then uses its public data.\n\nOnly for hubs running Harmony NG: enter an access token to also read the inputs of each activity. Both fields are optional.",
+        "data": {
+          "token": "Access token",
+          "host": "Hub address"
+        },
+        "data_description": {
+          "token": "Personal access token from the hub's web interface (Users). Leave empty if your hub runs the Logitech firmware.",
+          "host": "Only needed if it differs from the address in the Harmony integration. Leave empty to use that address."
+        }
       }
     },
     "abort": {
       "single_instance_allowed": "Harmony Deck Extras is already set up."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Harmony Deck Extras",
+        "description": "What was read from your hubs (name: mode, activities, with input, status):\n\n{summary}",
+        "data": {
+          "token": "Access token",
+          "host": "Hub address"
+        },
+        "data_description": {
+          "token": "Personal access token from the hub's web interface (Users). Leave empty if your hub runs the Logitech firmware.",
+          "host": "Only needed if it differs from the address in the Harmony integration. Leave empty to use that address."
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "mode": {
+        "name": "Mode",
+        "state": {
+          "logitech": "Logitech",
+          "ng": "Harmony NG",
+          "unknown": "Unknown"
+        },
+        "state_attributes": {
+          "ng_status": {
+            "name": "NG status"
+          },
+          "token_set": {
+            "name": "Token set"
+          },
+          "activities": {
+            "name": "Activities"
+          },
+          "activities_with_input": {
+            "name": "Activities with input"
+          },
+          "last_success": {
+            "name": "Last successful query"
+          }
+        }
+      }
     }
   }
 }

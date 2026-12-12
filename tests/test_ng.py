@@ -1,0 +1,244 @@
+"""Mode detection, NG enrichment, diagnostics and the sensor, with a fake HTTP layer (no real hub)."""
+
+import asyncio
+import copy
+import json
+import sys
+import types
+from types import SimpleNamespace
+
+import aiohttp
+import pytest
+from homeassistant.core import HomeAssistant
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.components.diagnostics import get_diagnostics_for_config_entry
+from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
+
+from custom_components.harmony_deck_extras.core_source import CoreSource
+from custom_components.harmony_deck_extras.ng import enrich_config
+
+DOMAIN = "harmony_deck_extras"
+HOST = "192.0.2.10"
+SECRET = "test-secret-value"
+HEALTH = f"http://{HOST}:8089/health"
+ACTIVITIES = f"http://{HOST}:8089/api/activities"
+
+CORE = {
+    "device": [{"id": "3", "label": "TV"}, {"id": "5", "label": "Receiver"}],
+    "activity": [
+        {"id": "-1", "label": "PowerOff", "fixit": {}},
+        {"id": "1", "label": "Movie", "fixit": {"3": {"id": "3", "Power": "On", "Input": ""}}},
+        {"id": "2", "label": "Music", "fixit": {"5": {"id": "5", "Power": "On", "Input": "Aux"}}},
+    ],
+}
+NG = {"activities": [
+    {"id": "4", "name": "movie", "deviceIds": ["3", "5"], "startSequence": [
+        {"type": "Delay", "command": "", "deviceId": "0", "delay": 2000},
+        {"type": "Command", "command": "InputHdmi2", "deviceId": "3"},
+        {"type": "Command", "command": "InputCd", "deviceId": "5"},
+        {"type": "Command", "command": "PowerOn", "deviceId": "5"},
+    ]},
+    {"id": "6", "name": "Music", "deviceIds": ["5"], "startSequence": [
+        {"type": "Command", "command": "InputCd", "deviceId": "5"}]},
+]}
+
+
+@pytest.fixture(autouse=True)
+def _custom(enable_custom_integrations):
+    yield
+
+
+@pytest.fixture(autouse=True)
+def _no_deck(monkeypatch):
+    monkeypatch.setitem(sys.modules, "custom_components.harmony_deck", None)
+
+
+def _harmony(hass, config=CORE, host=HOST):
+    entry = MockConfigEntry(domain="harmony", title="Living room", data={"host": host} if host else {})
+    entry.add_to_hass(hass)
+    entry.runtime_data = SimpleNamespace(_client=SimpleNamespace(config=copy.deepcopy(config)))
+    return entry
+
+
+async def _setup(hass, token=SECRET, host="", options=None):
+    harmony = _harmony(hass)
+    entry = MockConfigEntry(domain=DOMAIN, title="Harmony Deck Extras", data={"token": token, "host": host},
+                            options=options or {})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    return harmony, entry
+
+
+def _ng(mock, status=200):
+    mock.get(HEALTH, json={"status": "ok", "service": "hub_daemon", "version": "4.0.0"})
+    mock.get(ACTIVITIES, json=NG, status=status)
+
+
+async def test_detects_ng(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker):
+    _ng(aioclient_mock)
+    harmony, entry = await _setup(hass)
+    assert entry.runtime_data.manager.states[harmony.entry_id].mode == "ng"
+    assert hass.states.get("sensor.living_room_mode").state == "ng"
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"exc": aiohttp.ClientConnectionError()},
+    {"exc": asyncio.TimeoutError()},
+    {"json": {"status": "ok"}},
+    {"text": "<html>", "status": 404},
+])
+async def test_detects_logitech(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, kwargs):
+    aioclient_mock.get(HEALTH, **kwargs)
+    harmony, entry = await _setup(hass)
+    assert entry.runtime_data.manager.states[harmony.entry_id].mode == "logitech"
+    assert hass.states.get("sensor.living_room_mode").state == "logitech"
+    assert aioclient_mock.call_count == 1          # no activity request on a Logitech hub
+
+
+async def test_host_override(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker):
+    aioclient_mock.get("http://192.0.2.99:8089/health", json={"service": "hub_daemon"})
+    aioclient_mock.get("http://192.0.2.99:8089/api/activities", json=NG)
+    harmony, entry = await _setup(hass, host="192.0.2.99")
+    assert entry.runtime_data.manager.states[harmony.entry_id].mode == "ng"
+
+
+async def test_enrichment_through_source(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker):
+    _ng(aioclient_mock)
+    harmony, entry = await _setup(hass)
+    original = harmony.runtime_data._client.config
+    snapshot = copy.deepcopy(original)
+    result = entry.runtime_data.source.hub_config(harmony)
+    assert original == snapshot and result is not original              # the Core data is untouched
+    movie = result["activity"][1]["fixit"]
+    assert movie["3"]["Input"] == "Hdmi2"                               # filled (name match is case-insensitive)
+    assert movie["5"] == {"id": "5", "Power": "On", "Input": "Cd"}      # device added
+    assert result["activity"][2]["fixit"]["5"]["Input"] == "Aux"        # existing input is kept
+    assert result["activity"][0]["fixit"] == {}
+
+
+async def test_hub_config_makes_no_network(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker):
+    _ng(aioclient_mock)
+    harmony, entry = await _setup(hass)
+    calls = aioclient_mock.call_count
+    for _ in range(5):
+        entry.runtime_data.source.hub_config(harmony)
+    assert aioclient_mock.call_count == calls
+
+
+async def test_no_token_gives_original(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker):
+    _ng(aioclient_mock)
+    harmony, entry = await _setup(hass, token="")
+    state = entry.runtime_data.manager.states[harmony.entry_id]
+    assert state.mode == "ng" and state.ng_status == "token_missing"
+    assert entry.runtime_data.source.hub_config(harmony) is harmony.runtime_data._client.config
+    assert [str(c[1]) for c in aioclient_mock.mock_calls] == [HEALTH]
+
+
+async def test_unauthorized(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker):
+    aioclient_mock.get(HEALTH, json={"service": "hub_daemon"})
+    aioclient_mock.get(ACTIVITIES, status=401, json={"ok": False, "error": "Unauthorized"})
+    harmony, entry = await _setup(hass)
+    assert entry.runtime_data.manager.states[harmony.entry_id].ng_status == "unauthorized"
+    assert entry.runtime_data.source.hub_config(harmony) is harmony.runtime_data._client.config
+    assert hass.states.get("sensor.living_room_mode").attributes["ng_status"] == "unauthorized"
+
+
+async def test_token_is_sent_as_bearer_and_never_logged(hass, aioclient_mock, caplog):
+    caplog.set_level("DEBUG")
+    aioclient_mock.get(HEALTH, json={"service": "hub_daemon"})
+    aioclient_mock.get(ACTIVITIES, exc=aiohttp.ClientConnectionError(SECRET))
+    harmony, entry = await _setup(hass)
+    assert entry.runtime_data.manager.states[harmony.entry_id].ng_status == "unreachable"
+    assert SECRET not in caplog.text
+    headers = aioclient_mock.mock_calls[-1][3]
+    assert headers["Authorization"] == f"Bearer {SECRET}"
+
+
+def test_unknown_structure_gives_original():
+    ng = NG["activities"]
+    for bad in (
+        {"device": "x", "activity": []},
+        {"device": [{"id": "3"}], "activity": [{"id": "1", "label": "Movie", "fixit": []}]},
+        {"device": [{"id": "3"}], "activity": [{"id": "1", "label": "Movie", "fixit": {"3": "x"}}]},
+    ):
+        out, from_ng = enrich_config(bad, ng)
+        assert out is bad and not from_ng
+    cfg = copy.deepcopy(CORE)
+    assert enrich_config(cfg, [{"name": "Movie", "deviceIds": "oops"}])[0] is cfg
+    assert enrich_config(cfg, None)[0] is cfg
+    assert enrich_config(cfg, ["junk", 1])[0] == cfg               # junk entries are skipped, never raise
+
+
+def test_source_without_manager_is_unchanged():
+    config = {"device": []}
+    entry = SimpleNamespace(domain="harmony", runtime_data=SimpleNamespace(_client=SimpleNamespace(config=config)))
+    assert CoreSource().hub_config(entry) is config
+
+
+async def test_diagnostics_hide_token(hass, hass_client, aioclient_mock):
+    _ng(aioclient_mock)
+    harmony, entry = await _setup(hass)
+    diag = await get_diagnostics_for_config_entry(hass, hass_client, entry)
+    text = json.dumps(diag)
+    assert SECRET not in text and HOST not in text
+    assert diag["token"] == "***"
+    hub = diag["hubs"][0]
+    assert hub["name"] == "Living room" and hub["mode"] == "ng" and hub["ng_status"] == "ok"
+    assert hub["core_devices"] == 2 and hub["core_activities"] == 2
+    movie = next(a for a in hub["activities"] if a["label"] == "Movie")
+    assert {(d["label"], d["input"], d["source"]) for d in movie["devices"]} == {
+        ("TV", "Hdmi2", "ng"), ("Receiver", "Cd", "ng")}
+    music = next(a for a in hub["activities"] if a["label"] == "Music")
+    assert music["devices"] == [{"label": "Receiver", "input": "Aux", "source": "core"}]
+
+
+async def test_diagnostics_without_token(hass, hass_client, aioclient_mock):
+    aioclient_mock.get(HEALTH, exc=aiohttp.ClientConnectionError())
+    harmony, entry = await _setup(hass, token="")
+    diag = await get_diagnostics_for_config_entry(hass, hass_client, entry)
+    assert diag["token"] == "not set" and diag["hubs"][0]["mode"] == "logitech"
+
+
+async def test_sensor_attributes(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker):
+    _ng(aioclient_mock)
+    await _setup(hass)
+    state = hass.states.get("sensor.living_room_mode")
+    assert state.state == "ng"
+    a = state.attributes
+    assert a["ng_status"] == "ok" and a["token_set"] is True
+    assert a["activities"] == 2 and a["activities_with_input"] == 2 and a["last_success"]
+    assert SECRET not in json.dumps(dict(a))
+
+
+async def test_sensor_unknown_without_host(hass: HomeAssistant):
+    harmony = _harmony(hass, host=None)
+    entry = MockConfigEntry(domain=DOMAIN, title="x", data={})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert hass.states.get("sensor.living_room_mode").state == "unknown"
+
+
+async def test_config_and_options_flow(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker):
+    aioclient_mock.get(HEALTH, exc=aiohttp.ClientConnectionError())
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"token": f" {SECRET} ", "host": ""})
+    assert result["type"] == "create_entry" and result["data"] == {"token": SECRET, "host": ""}
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    await hass.async_block_till_done(wait_background_tasks=True)
+    _harmony(hass)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["type"] == "form" and result["step_id"] == "init"
+    assert "summary" in result["description_placeholders"]
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"token": "", "host": "192.0.2.50"})
+    assert result["type"] == "create_entry"
+    assert entry.options == {"token": "", "host": "192.0.2.50"}
+
+
+async def test_options_summary_line(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker):
+    _ng(aioclient_mock)
+    harmony, entry = await _setup(hass)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    line = result["description_placeholders"]["summary"]
+    assert line == "Living room: ng, 2 activities, with input 2/2, ok"
