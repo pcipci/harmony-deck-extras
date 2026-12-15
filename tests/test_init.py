@@ -53,8 +53,16 @@ async def test_without_harmony_deck(hass: HomeAssistant, monkeypatch, caplog):
 
 async def test_config_flow_single_step(hass: HomeAssistant):
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
-    assert result["type"] == "form" and result["step_id"] == "user"
+    assert result["type"] == "form" and result["step_id"] == "user" and list(result["data_schema"].schema) == []
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
-    assert result["type"] == "create_entry" and result["title"] == "Harmony Deck Extras"
+    assert result["type"] == "create_entry" and result["title"] == "Harmony Deck Extras" and result["data"] == {}
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
     assert result["type"] == "abort"
+
+
+async def test_no_options_flow(hass: HomeAssistant, fake_deck):
+    from custom_components.harmony_deck_extras.config_flow import HarmonyDeckExtrasConfigFlow
+
+    entry = MockConfigEntry(domain=DOMAIN, title="Harmony Deck Extras")
+    entry.add_to_hass(hass)
+    assert not HarmonyDeckExtrasConfigFlow.async_supports_options_flow(entry)

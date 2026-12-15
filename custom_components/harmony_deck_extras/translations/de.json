@@ -3,61 +3,30 @@
     "step": {
       "user": {
         "title": "Harmony Deck Extras",
-        "description": "Stellt Harmony Deck die Hub-Konfiguration der Harmony-Integration zur Verfügung (genaue Tastenzuordnung und was jede Aktivität einschaltet). Es liest Daten, die Home Assistant nicht veröffentlicht; nach einem Update von Home Assistant kann das aufhören zu funktionieren, Harmony Deck nutzt dann seine öffentlichen Daten.\n\nNur für Hubs mit Harmony NG: Mit einem Zugriffstoken werden zusätzlich die Eingänge jeder Aktivität gelesen. Beide Felder sind optional.",
-        "data": {
-          "token": "Zugriffstoken",
-          "host": "Hub-Adresse"
-        },
-        "data_description": {
-          "token": "Personal Access Token aus der Weboberfläche des Hubs (Users). Leer lassen, wenn der Hub die Logitech-Firmware nutzt.",
-          "host": "Nur nötig, wenn sie von der Adresse in der Harmony-Integration abweicht. Leer lassen, um diese Adresse zu verwenden."
-        }
+        "description": "Stellt Harmony Deck die Hub-Konfiguration der Harmony-Integration zur Verfügung (genaue Tastenzuordnung und was jede Aktivität einschaltet). Nur für Original-Logitech-Hubs; Harmony-NG-Hubs bedient Harmony Deck selbst (Einstellungen > Hub > Raum > Verbindung). Es liest Daten, die Home Assistant nicht veröffentlicht; nach einem Update von Home Assistant kann das aufhören zu funktionieren, Harmony Deck nutzt dann seine öffentlichen Daten. Es gibt nichts einzustellen."
       }
     },
     "abort": {
       "single_instance_allowed": "Harmony Deck Extras ist bereits eingerichtet."
     }
   },
-  "options": {
-    "step": {
-      "init": {
-        "title": "Harmony Deck Extras",
-        "description": "Ihre Harmony-Hubs:\n\n{summary}\n\nGeben Sie für jeden Hub das Zugriffstoken und nur bei Bedarf die Adresse ein (die Felder tragen den Namen des Hubs). Die Adresse ist aus der Harmony-Integration vorausgefüllt; ändern Sie sie nur, wenn sie falsch ist. Das Tokenfeld zeigt Punkte, wenn ein Token gespeichert ist. Zum Löschen das Feld leeren und absenden. Token leer lassen, wenn der Hub die Logitech-Firmware nutzt. Beim Absenden wird alles gespeichert."
-      }
-    }
-  },
   "entity": {
     "sensor": {
-      "mode": {
-        "name": "Modus",
+      "core": {
+        "name": "Core-Quelle",
         "state": {
-          "logitech": "Logitech",
-          "ng": "Harmony NG",
-          "unknown": "Unbekannt"
+          "readable": "Lesbar",
+          "not_readable": "Nicht lesbar"
         },
         "state_attributes": {
-          "ng_status": {
-            "name": "NG-Status",
-            "state": {
-              "inactive": "Inaktiv",
-              "token_missing": "Token fehlt",
-              "unauthorized": "Token abgelehnt",
-              "unreachable": "Nicht erreichbar",
-              "ok": "OK",
-              "mismatch": "Daten passen nicht (falsche Adresse?)"
-            }
-          },
-          "token_set": {
-            "name": "Token gesetzt"
+          "devices": {
+            "name": "Geräte"
           },
           "activities": {
             "name": "Aktivitäten"
           },
           "activities_with_input": {
             "name": "Aktivitäten mit Eingang"
-          },
-          "last_success": {
-            "name": "Letzte erfolgreiche Abfrage"
           }
         }
       }

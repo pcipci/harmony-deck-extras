@@ -3,61 +3,30 @@
     "step": {
       "user": {
         "title": "Harmony Deck Extras",
-        "description": "Offers the hub configuration of the Harmony integration to Harmony Deck (exact key routing and what each activity switches on). It reads data that Home Assistant does not publish; it may stop working after an update of Home Assistant, Harmony Deck then uses its public data.\n\nOnly for hubs running Harmony NG: enter an access token to also read the inputs of each activity. Both fields are optional.",
-        "data": {
-          "token": "Access token",
-          "host": "Hub address"
-        },
-        "data_description": {
-          "token": "Personal access token from the hub's web interface (Users). Leave empty if your hub runs the Logitech firmware.",
-          "host": "Only needed if it differs from the address in the Harmony integration. Leave empty to use that address."
-        }
+        "description": "Offers the hub configuration of the Harmony integration to Harmony Deck (exact key routing and what each activity switches on). Only for original Logitech hubs; Harmony NG hubs are handled by Harmony Deck itself (Settings > Hub > room > Connection). It reads data that Home Assistant does not publish; it may stop working after an update of Home Assistant, Harmony Deck then uses its public data. There is nothing to configure."
       }
     },
     "abort": {
       "single_instance_allowed": "Harmony Deck Extras is already set up."
     }
   },
-  "options": {
-    "step": {
-      "init": {
-        "title": "Harmony Deck Extras",
-        "description": "Your Harmony hubs:\n\n{summary}\n\nEnter the access token and, only if needed, the address for each hub (the fields are named after the hub). The address is filled in from the Harmony integration; change it only if it is wrong. The token field shows dots when a token is saved. To delete a token, empty the field and submit. Leave the token empty if the hub runs the Logitech firmware. Everything is saved when you submit."
-      }
-    }
-  },
   "entity": {
     "sensor": {
-      "mode": {
-        "name": "Mode",
+      "core": {
+        "name": "Core source",
         "state": {
-          "logitech": "Logitech",
-          "ng": "Harmony NG",
-          "unknown": "Unknown"
+          "readable": "Readable",
+          "not_readable": "Not readable"
         },
         "state_attributes": {
-          "ng_status": {
-            "name": "NG status",
-            "state": {
-              "inactive": "Inactive",
-              "token_missing": "Token missing",
-              "unauthorized": "Token rejected",
-              "unreachable": "Not reachable",
-              "ok": "OK",
-              "mismatch": "Data does not match (wrong address?)"
-            }
-          },
-          "token_set": {
-            "name": "Token set"
+          "devices": {
+            "name": "Devices"
           },
           "activities": {
             "name": "Activities"
           },
           "activities_with_input": {
             "name": "Activities with input"
-          },
-          "last_success": {
-            "name": "Last successful query"
           }
         }
       }

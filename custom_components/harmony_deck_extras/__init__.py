@@ -1,4 +1,8 @@
-"""Harmony Deck Extras: offers the hub configuration of the Harmony integration to Harmony Deck as a core source."""
+"""Harmony Deck Extras: offers the hub configuration of the Harmony integration to Harmony Deck as a core source.
+
+Only for original Logitech hubs: Harmony Deck asks this source only for them. Harmony NG hubs are handled by Harmony
+Deck itself; the NG settings of 0.2.x are handed over to it once at start (``handover.py``).
+"""
 
 from __future__ import annotations
 
@@ -7,11 +11,9 @@ import logging
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.event import async_track_time_interval
 
-from .const import ACTIVITIES_INTERVAL, DOMAIN, MODE_INTERVAL
 from .core_source import CoreSource
-from .manager import NgManager
+from .handover import async_hand_over_ng
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -21,18 +23,15 @@ PLATFORMS = [Platform.SENSOR]
 class ExtrasData:
     """Runtime data of the config entry."""
 
-    def __init__(self, manager: NgManager, source: CoreSource) -> None:
-        self.manager = manager
+    def __init__(self, source: CoreSource) -> None:
         self.source = source
         self.registered = False
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Start the background checks and register the core source with Harmony Deck."""
-    manager = NgManager(hass, entry)
-    manager.migrate_settings()      # before the update listener exists: no reload
-    manager.sync_entries()
-    data = ExtrasData(manager, CoreSource(manager))
+    """Hand the NG settings of 0.2.x over to Harmony Deck (once) and register the core source with it."""
+    await async_hand_over_ng(hass, entry)
+    data = ExtrasData(CoreSource())
     entry.runtime_data = data
 
     try:
@@ -43,23 +42,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         register_source(hass, data.source)
         data.registered = True
 
-    async def _modes(_now=None) -> None:
-        await manager.async_refresh_modes()
-
-    async def _activities(_now=None) -> None:
-        await manager.async_refresh_activities()
-
-    # Never block the start of Home Assistant: the first checks run in the background.
-    entry.async_create_background_task(hass, manager.async_refresh_all(), f"{DOMAIN} first check")
-    entry.async_on_unload(async_track_time_interval(hass, _modes, MODE_INTERVAL))
-    entry.async_on_unload(async_track_time_interval(hass, _activities, ACTIVITIES_INTERVAL))
-    entry.async_on_unload(entry.add_update_listener(_reload))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
-
-
-async def _reload(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
