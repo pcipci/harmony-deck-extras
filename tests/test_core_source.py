@@ -89,7 +89,6 @@ async def test_sensor_and_diagnostics_show_core_content(hass: HomeAssistant, has
     assert "ng_status" not in state.attributes and "token_set" not in state.attributes
     assert hass.states.get("sensor.bedroom_core_source").state == "not_readable"
     diag = await get_diagnostics_for_config_entry(hass, hass_client, entry)
-    assert diag["ng_settings"] == "none"
     living = next(h for h in diag["hubs"] if h["name"] == "Living room")
     assert living["core_readable"] is True and living["core_devices"] == 2 and living["core_activities"] == 2
     assert living["activities"] == [{"label": "Movie", "devices": [{"label": "TV", "input": "Hdmi2"}]}, {"label": "Music", "devices": []}]

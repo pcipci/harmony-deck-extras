@@ -1,7 +1,7 @@
 """Harmony Deck Extras: offers the hub configuration of the Harmony integration to Harmony Deck as a core source.
 
 Only for original Logitech hubs: Harmony Deck asks this source only for them. Harmony NG hubs are handled by Harmony
-Deck itself; the NG settings of 0.2.x are handed over to it once at start (``handover.py``).
+Deck itself.
 """
 
 from __future__ import annotations
@@ -13,7 +13,6 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 
 from .core_source import CoreSource
-from .handover import async_hand_over_ng
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -29,8 +28,7 @@ class ExtrasData:
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Hand the NG settings of 0.2.x over to Harmony Deck (once) and register the core source with it."""
-    await async_hand_over_ng(hass, entry)
+    """Register the core source with Harmony Deck."""
     data = ExtrasData(CoreSource())
     entry.runtime_data = data
 

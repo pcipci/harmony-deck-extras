@@ -17,14 +17,8 @@ Since 0.3.0 Harmony Deck Extras no longer talks to Harmony NG hubs. Harmony Deck
 reads their data itself; token and address are set there: **Harmony Deck > Settings > Hub > room > Connection**.
 Harmony Deck asks the core source only for hubs that are not NG hubs, so nothing is filled in twice.
 
-**Hand-over from 0.2.x:** at the first start of 0.3.0, the access tokens entered in Harmony Deck Extras (per hub, and
-the shared token of 0.2.0) are handed over to Harmony Deck together with the address of the hub when one was entered,
-and then deleted here, so each token is stored in one place only. Harmony Deck never overwrites a token or address
-that is already set there. Hubs without a token are not handed over; their old entries are simply deleted.
-
-If Harmony Deck is missing, older than 0.40 or not set up, the settings stay in Harmony Deck Extras and the log shows
-one warning: `Deck >= 0.40 required for Harmony NG`. The hand-over is tried again at the next start. The token is
-never written to the log or the diagnostics.
+Tokens that were entered in Harmony Deck Extras 0.2.x are **not** taken over: enter them again in Harmony Deck. The old
+values in the options of this integration are no longer used.
 
 ## Please note
 
@@ -42,12 +36,11 @@ never written to the log or the diagnostics.
 - **Sensor** "Core source" per Harmony hub (diagnostic): `readable` or `not_readable`, with the attributes `devices`,
   `activities` and `activities_with_input`. It replaces the "Mode" sensor of 0.2.x, which is removed.
 - **Diagnostics download** of the integration: per hub whether the Core data is readable, the number of devices and
-  activities, and for each activity the devices with their input. No addresses. `ng_settings` says whether NG
-  settings of 0.2.x are still waiting for the hand-over (`kept`) or not (`none`); the values are never shown.
+  activities, and for each activity the devices with their input. No addresses.
 
 ## Installation
 
-1. Install Harmony Deck first (0.40.0 or newer for the hand-over of NG settings; 0.32.0 or newer for the core source).
+1. Install Harmony Deck first (0.32.0 or newer for the core source; 0.40.0 or newer for Harmony NG hubs).
 2. HACS > Integrations > menu > *Custom repositories*: add `https://github.com/pcipci/harmony-deck-extras`,
    category *Integration*, then install **Harmony Deck Extras**.
 3. Restart Home Assistant.

@@ -9,7 +9,6 @@ from homeassistant.core import HomeAssistant
 
 from .const import HARMONY_DOMAIN
 from .core_source import overview
-from .handover import has_ng_settings
 
 
 async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
@@ -23,5 +22,4 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
             "core_activities": o["activities"],
             "activities": o["activity_details"],
         })
-    # "kept": NG settings of 0.2.x could not be handed over to Harmony Deck yet (the values are never shown)
-    return {"hubs": hubs, "ng_settings": "kept" if has_ng_settings(entry) else "none"}
+    return {"hubs": hubs}
